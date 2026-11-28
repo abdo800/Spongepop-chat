@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpongePop Chat | Chat</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="chat-page">
+
+  <!-- Decoration only: the characters are your PNG files in frontend/images/characters/ -->
+  <div class="scene" aria-hidden="true">
+    <img class="char float float-c" src="images/characters/10.png" alt="">
+    <img class="char swimmer" src="images/characters/8.png" alt="">
+  </div>
+
+
+  <div class="chat-layout">
+
+    <!-- SIDEBAR
+         TODO: list online users / chat rooms here.
+         TODO (Milestone 3): show items depending on the user's role (RBAC). -->
+    <aside class="sidebar">
+      <h2>🧽 SpongePop</h2>
+      <p class="current-user">Logged in as <strong id="current-user">guest</strong></p>
+
+      <h3>Users</h3>
+      <!-- The list is filled by js/users.js (uses GET /api/users) -->
+      <ul id="user-list" class="user-list">
+        <li class="user-item">Loading...</li>
+      </ul>
+
+      <!-- A little friend standing on the Log out button -->
+      <img class="side-mascot" src="images/characters/1.png" alt="">
+
+      <button id="logout-btn" class="btn btn-secondary">Log out</button>
+    </aside>
+
+    <!-- MAIN CHAT AREA -->
+    <main class="chat-main">
+      <header class="chat-header">
+        <h1>🌊 General</h1>
+        <span id="status" class="status">Loading...</span>
+      </header>
+
+      <!-- Messages are added here by js/chat.js (uses GET /api/messages) -->
+      <section id="messages" class="messages" aria-live="polite"></section>
+
+      <!-- Sending uses POST /api/messages -->
+      <form id="message-form" class="message-form">
+        <input type="text" id="message-input" placeholder="Blow a bubble... type a message" maxlength="500" autocomplete="off" required>
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </main>
+
+  </div>
+
+  <script src="js/chat.js"></script>
+  <script src="js/users.js"></script>
+</body>
+</html>

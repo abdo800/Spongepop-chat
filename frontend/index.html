@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SpongePop Chat | Login</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="auth-page">
+
+  <!-- Decoration only: the characters are your PNG files in frontend/images/characters/ -->
+  <div class="scene" aria-hidden="true">
+    <img class="seaweed seaweed-a" src="images/seaweed.svg" alt="">
+    <img class="seaweed seaweed-b" src="images/seaweed.svg" alt="">
+    <img class="char float float-a" src="images/characters/10.png" alt="">
+    <img class="char stand stand-left" src="images/characters/7.png" alt="">
+    <img class="char stand stand-right" src="images/characters/5.png" alt="">
+    <img class="char walker" src="images/characters/11.png" alt="">
+  </div>
+
+  <main class="card">
+    <img class="card-buddy" src="images/characters/3.png" alt="">
+    <header class="card-header">
+      <h1>🧽 SpongePop Chat</h1>
+      <p class="subtitle">Ahoy! Log in to dive in</p>
+    </header>
+
+    <!-- LOGIN FORM
+         The ids (login-form, username, password, form-message) are used by js/login.js.
+         If you rename them, rename them in the JS file too. -->
+    <form id="login-form" novalidate>
+      <div class="form-group">
+        <label for="username">Username</label>
+        <input type="text" id="username" name="username" autocomplete="username" required>
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+        <!-- TODO (optional): add a "show password" checkbox or button -->
+      </div>
+
+      <!-- Error / success messages are written here by JavaScript -->
+      <p id="form-message" class="form-message" role="alert"></p>
+
+      <button type="submit" class="btn btn-primary">Log in</button>
+    </form>
+
+    <p class="switch-link">
+      Don't have an account? <a href="signup.html">Sign up</a>
+    </p>
+  </main>
+
+  <script src="js/login.js"></script>
+</body>
+</html>
