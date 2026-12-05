@@ -141,6 +141,11 @@ signupForm.addEventListener("submit", async (event) => {
     });
     const data = await response.json();
 
+    // 409 = the username is already taken
+    if (response.status === 409) {
+      usernameInput.classList.add("invalid");
+      throw new Error("That username is already taken. Please choose another one.");
+    }
     if (!response.ok) {
       throw new Error(data.error || "Signup failed");
     }

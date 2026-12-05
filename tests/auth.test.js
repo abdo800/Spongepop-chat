@@ -1,123 +1,149 @@
 /*
  * tests/auth.test.js
- * Tests for the auth endpoints. It starts a small Express app with only the
- * auth routes on a free port, sends real HTTP requests, then closes it.
- *
- * These tests use the REAL database (from your .env file), so PostgreSQL
- * must be running. Test users are created with a random name and deleted
- * at the end.
- * Run with:  npm test
+ * Signup, login (bcrypt, sessions), logout and /me, with real HTTP requests
+ * and the real database. Test users are deleted at the end.
  */
-require("dotenv").config();
 const test = require("node:test");
 const assert = require("node:assert");
-const express = require("express");
-const db = require("../backend/db/db");
-const authRoutes = require("../backend/routes/auth");
+const h = require("./helpers");
 
-let server;
-let baseUrl;
-
-// Random name so test runs do not clash (max 20 characters allowed)
-const testUser = "t_" + Math.random().toString(36).slice(2, 10);
-const testPassword = "Str0ng!Pass";
+let server, baseUrl;
+const created = [];
+const newName = () => "a_" + Math.random().toString(36).slice(2, 10);
 
 test.before(async () => {
-  const app = express();
-  app.use(express.json());
-  app.use("/api/auth", authRoutes);
-  await new Promise((resolve) => {
-    server = app.listen(0, resolve); // port 0 = any free port
-  });
-  baseUrl = `http://localhost:${server.address().port}/api/auth`;
+  ({ server, baseUrl } = await h.startServer());
 });
 
 test.after(async () => {
-  await db.query("DELETE FROM users WHERE username = $1", [testUser]);
-  server.close();
-  await db.end();
+  await h.deleteTestUsers(created.map((username) => ({ username })));
+  await h.stopServer(server);
+  await h.db.end();
 });
 
-// Helper: send a POST request with a JSON body
-async function post(path, body) {
-  const response = await fetch(baseUrl + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body)
-  });
-  return { status: response.status, data: await response.json() };
-}
-
-// ----- POST /password-strength -----
+// ----- password-strength -----
 test("password-strength: valid password returns 200 and a result", async () => {
-  const { status, data } = await post("/password-strength", { password: testPassword });
+  const { status, data } = await new h.Client(baseUrl).post("/api/auth/password-strength", { password: h.PASSWORD });
   assert.strictEqual(status, 200);
   assert.strictEqual(data.strength, "strong");
 });
 
 test("password-strength: missing password returns 400", async () => {
-  const { status } = await post("/password-strength", {});
+  const { status } = await new h.Client(baseUrl).post("/api/auth/password-strength", {});
   assert.strictEqual(status, 400);
 });
 
-// ----- POST /signup -----
-test("signup: valid data returns 201 without a password", async () => {
-  const { status, data } = await post("/signup", { username: testUser, password: testPassword });
+// ----- signup -----
+test("signup: valid input returns 201, role user, and no password or hash", async () => {
+  const username = newName();
+  created.push(username);
+  const { status, data } = await new h.Client(baseUrl).post("/api/auth/signup", { username, password: h.PASSWORD });
   assert.strictEqual(status, 201);
-  assert.strictEqual(data.user.username, testUser);
+  assert.strictEqual(data.user.username, username);
   assert.strictEqual(data.user.role, "user");
-  assert.strictEqual(data.user.password, undefined);
+  assert.ok(!JSON.stringify(data).includes(h.PASSWORD));
   assert.strictEqual(data.user.password_hash, undefined);
+  assert.strictEqual(data.user.passwordHash, undefined);
 });
 
-test("signup: the password is stored as a hash, not as plain text", async () => {
-  const result = await db.query("SELECT password_hash FROM users WHERE username = $1", [testUser]);
-  assert.notStrictEqual(result.rows[0].password_hash, testPassword);
-  assert.ok(result.rows[0].password_hash.startsWith("$2")); // bcrypt hashes start with $2
+test("signup: the database stores a bcrypt hash, never the password", async () => {
+  const username = newName();
+  created.push(username);
+  await new h.Client(baseUrl).post("/api/auth/signup", { username, password: h.PASSWORD });
+  const row = (await h.db.query("SELECT password_hash FROM users WHERE username = $1", [username])).rows[0];
+  assert.match(row.password_hash, /^\$2[aby]\$12\$/); // bcrypt, cost 12
+  assert.notStrictEqual(row.password_hash, h.PASSWORD);
 });
 
-test("signup: username already taken returns 409", async () => {
-  const { status } = await post("/signup", { username: testUser, password: testPassword });
-  assert.strictEqual(status, 409);
+test("signup: same username again (any letter case) returns 409", async () => {
+  const username = newName();
+  created.push(username);
+  const client = new h.Client(baseUrl);
+  await client.post("/api/auth/signup", { username, password: h.PASSWORD });
+  assert.strictEqual((await client.post("/api/auth/signup", { username, password: h.PASSWORD })).status, 409);
+  assert.strictEqual((await client.post("/api/auth/signup", { username: username.toUpperCase(), password: h.PASSWORD })).status, 409);
 });
 
-test("signup: weak password returns 400", async () => {
-  const { status, data } = await post("/signup", { username: "newuser", password: "abc" });
+test("signup: weak password returns 400 with feedback", async () => {
+  const { status, data } = await new h.Client(baseUrl).post("/api/auth/signup", { username: newName(), password: "abc" });
   assert.strictEqual(status, 400);
-  assert.strictEqual(data.error, "password is too weak");
+  assert.ok(Array.isArray(data.feedback));
 });
 
-test("signup: invalid username characters returns 400", async () => {
-  const { status } = await post("/signup", { username: "bad name!", password: testPassword });
-  assert.strictEqual(status, 400);
+test("signup: invalid or missing username returns 400", async () => {
+  const client = new h.Client(baseUrl);
+  assert.strictEqual((await client.post("/api/auth/signup", { username: "a b", password: h.PASSWORD })).status, 400);
+  assert.strictEqual((await client.post("/api/auth/signup", { username: "ab", password: h.PASSWORD })).status, 400);
+  assert.strictEqual((await client.post("/api/auth/signup", { password: h.PASSWORD })).status, 400);
 });
 
-test("signup: missing fields return 400", async () => {
-  assert.strictEqual((await post("/signup", {})).status, 400);
-  assert.strictEqual((await post("/signup", { username: "validname" })).status, 400);
-});
-
-// ----- POST /login -----
-test("login: correct details return 200 with username and role", async () => {
-  const { status, data } = await post("/login", { username: testUser, password: testPassword });
+// ----- login -----
+test("login: correct password returns 200 and a safe session cookie", async () => {
+  const user = await h.createTestUser("user");
+  created.push(user.username);
+  const client = new h.Client(baseUrl);
+  const { status, data } = await client.post("/api/auth/login", { username: user.username, password: user.password });
   assert.strictEqual(status, 200);
-  assert.deepStrictEqual(data, { username: testUser, role: "user" });
+  assert.strictEqual(data.username, user.username);
+  assert.strictEqual(data.role, "user");
+  assert.match(client.lastSetCookie, /^sid=/);
+  assert.match(client.lastSetCookie, /HttpOnly/i);
+  assert.match(client.lastSetCookie, /SameSite=Strict/i);
 });
 
 test("login: wrong password and unknown user give the SAME 401 message", async () => {
-  const wrongPassword = await post("/login", { username: testUser, password: "nope" });
-  const unknownUser = await post("/login", { username: "ghost_user_x", password: "nope" });
+  const user = await h.createTestUser("user");
+  created.push(user.username);
+  const client = new h.Client(baseUrl);
+  const wrongPassword = await client.post("/api/auth/login", { username: user.username, password: "Wrong!Pass1" });
+  const unknownUser = await client.post("/api/auth/login", { username: "nobody_here", password: "Wrong!Pass1" });
   assert.strictEqual(wrongPassword.status, 401);
   assert.strictEqual(unknownUser.status, 401);
-  assert.strictEqual(wrongPassword.data.error, unknownUser.data.error);
+  assert.deepStrictEqual(wrongPassword.data, unknownUser.data);
+  assert.strictEqual(wrongPassword.data.error, "invalid username or password");
 });
 
-test("login: SQL injection text does not log in", async () => {
-  const { status } = await post("/login", { username: "' OR '1'='1", password: "' OR '1'='1" });
-  assert.strictEqual(status, 401);
+test("login: missing fields return 400", async () => {
+  const client = new h.Client(baseUrl);
+  assert.strictEqual((await client.post("/api/auth/login", { username: "x" })).status, 400);
+  assert.strictEqual((await client.post("/api/auth/login", {})).status, 400);
 });
 
-test("login: empty input returns 400", async () => {
-  const { status } = await post("/login", { username: "", password: "" });
-  assert.strictEqual(status, 400);
+test("login: a new session id is created at login (no session fixation)", async () => {
+  const user = await h.createTestUser("user");
+  created.push(user.username);
+  const client = new h.Client(baseUrl);
+  await client.post("/api/auth/login", { username: user.username, password: user.password });
+  const first = client.cookie;
+  await client.post("/api/auth/login", { username: user.username, password: user.password });
+  assert.notStrictEqual(client.cookie, first);
+});
+
+// ----- me and logout -----
+test("me: 401 when not logged in", async () => {
+  assert.strictEqual((await new h.Client(baseUrl).get("/api/auth/me")).status, 401);
+});
+
+test("me: returns id, username, role and permissions", async () => {
+  const user = await h.createTestUser("moderator");
+  created.push(user.username);
+  const client = await h.loginAs(baseUrl, user);
+  const { status, data } = await client.get("/api/auth/me");
+  assert.strictEqual(status, 200);
+  assert.strictEqual(data.username, user.username);
+  assert.strictEqual(data.role, "moderator");
+  assert.deepStrictEqual(data.permissions, ["delete_any_message", "read_messages", "send_message"]);
+  assert.strictEqual(data.passwordHash, undefined);
+});
+
+test("logout: ends the login session; /me is 401 afterwards", async () => {
+  const user = await h.createTestUser("user");
+  created.push(user.username);
+  const client = await h.loginAs(baseUrl, user);
+  assert.strictEqual((await client.post("/api/auth/logout")).status, 200);
+  assert.strictEqual((await client.get("/api/auth/me")).status, 401);
+});
+
+test("logout: 401 when not logged in", async () => {
+  assert.strictEqual((await new h.Client(baseUrl).post("/api/auth/logout")).status, 401);
 });

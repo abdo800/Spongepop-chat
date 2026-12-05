@@ -1,18 +1,19 @@
 {
   "name": "secure-chat-starter",
   "version": "1.0.0",
-  "description": "KH4021SCN Milestone 2 Stage 2 starter code: web frontend and JavaScript backend for the secure chat app",
+  "description": "KH4021SCN Milestone 3: secure chat web application (PostgreSQL, sessions, RBAC, encrypted chat)",
   "main": "backend/server.js",
   "scripts": {
     "start": "node backend/server.js",
     "dev": "node --watch backend/server.js",
-    "test": "node --test tests/passwordStrength.test.js tests/auth.test.js tests/messages.test.js tests/users.test.js",
-    "seed": "node backend/db/seed.js"
+    "test": "node --test tests/crypto.test.js tests/passwordStrength.test.js tests/auth.test.js tests/rbac.test.js tests/admin.test.js tests/messages.test.js tests/direct.test.js tests/users.test.js",
+    "seed:demo": "node backend/db/seed.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "dotenv": "^18.0.10",
     "express": "^4.19.2",
+    "express-session": "^1.19.0",
     "pg": "^8.23.1"
   },
   "engines": {

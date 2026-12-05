@@ -387,6 +387,32 @@ input.invalid {
   background: rgba(255, 255, 255, 0.14);
 }
 
+/* Group chat entry gets a wave instead of a shell */
+.group-item::before {
+  content: "\1F30A";
+}
+
+.user-item.clickable,
+.group-item {
+  cursor: pointer;
+}
+
+/* The open conversation */
+.user-item.active {
+  background: rgba(255, 225, 77, 0.28);
+  box-shadow: inset 4px 0 0 var(--color-sponge);
+}
+
+.user-item:focus-visible {
+  outline: 3px solid var(--color-sponge);
+  outline-offset: -3px;
+}
+
+/* The group list is just one row, so it should not stretch */
+.chat-list {
+  flex: none;
+}
+
 /* The logged in user is shown in bold */
 .user-item.me .user-name {
   font-weight: 700;
@@ -682,4 +708,148 @@ input.invalid {
   .btn {
     transition: none;
   }
+}
+
+/* ---------- 7. Milestone 3: role badges and admin link ---------- */
+[hidden] {
+  display: none !important;
+}
+
+/* The base .role-badge (sand) is the "user" colour; moderator and admin stand out. */
+.role-badge.role-user {
+  background: var(--color-sand);
+  color: var(--color-text);
+}
+
+.role-badge.role-moderator {
+  background: #ffb347;          /* orange */
+  color: var(--color-text);
+}
+
+.role-badge.role-admin {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+/* The badge next to "Logged in as ..." is not pushed to the far right */
+.current-user .role-badge {
+  margin-left: 0.4rem;
+  vertical-align: middle;
+}
+
+.admin-link {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+
+/* ---------- 8. Chat: delete button and tampered messages ---------- */
+.message-delete {
+  margin-left: auto;
+  border: none;
+  background: transparent;
+  color: var(--color-error);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.message-delete:hover {
+  color: var(--color-primary-dark);
+}
+
+.message-delete:focus-visible {
+  outline: 3px solid var(--color-ocean);
+  outline-offset: 2px;
+}
+
+/* A message that was changed in the database: red dashed border, warning text */
+.message.tampered {
+  background: #fff0ee;
+  border: 3px dashed var(--color-error);
+}
+
+.message-warning {
+  color: var(--color-error);
+  font-weight: 700;
+}
+
+/* ---------- 9. Admin page ---------- */
+.admin-page {
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 2rem 1rem 4rem;
+}
+
+.card-wide {
+  max-width: 760px;
+}
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fffdf0;
+  border: 3px solid var(--color-sponge-edge);
+  border-radius: var(--radius);
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 0.6rem 0.75rem;
+  text-align: left;
+  border-bottom: 2px solid var(--color-sand);
+}
+
+.admin-table th {
+  background: var(--color-sand);
+  font-family: var(--font-title);
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-table tbody tr:hover {
+  background: #fff6c2;
+}
+
+.role-select {
+  padding: 0.4rem 0.6rem;
+  border: 3px solid var(--color-sponge-edge);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--color-text);
+  font-family: var(--font);
+  font-size: 0.95rem;
+}
+
+.role-select:disabled {
+  opacity: 0.6;
+}
+
+.btn-small {
+  width: auto;
+  padding: 0.4rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }

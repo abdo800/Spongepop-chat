@@ -17,15 +17,26 @@
 
   <div class="chat-layout">
 
-    <!-- SIDEBAR
-         TODO: list online users / chat rooms here.
-         TODO (Milestone 3): show items depending on the user's role (RBAC). -->
+    <!-- SIDEBAR: group chat, direct messages, role badge and (for admins) the admin link -->
     <aside class="sidebar">
       <h2>🧽 SpongePop</h2>
-      <p class="current-user">Logged in as <strong id="current-user">guest</strong></p>
+      <p class="current-user">
+        Logged in as <strong id="current-user">...</strong>
+        <span id="role-badge" class="role-badge" hidden></span>
+      </p>
+      <!-- Shown by js/chat.js only for users with the manage_users permission.
+           Hiding the link is not security: the server checks every request. -->
+      <a id="admin-link" class="btn btn-secondary admin-link" href="admin.html" hidden>Admin panel</a>
 
-      <h3>Users</h3>
-      <!-- The list is filled by js/users.js (uses GET /api/users) -->
+      <h3>Group chat</h3>
+      <ul class="user-list chat-list">
+        <li id="group-item" class="user-item group-item active" data-chat="" tabindex="0" role="button">
+          <span class="user-name">General</span>
+        </li>
+      </ul>
+
+      <h3>Direct messages</h3>
+      <!-- The list is filled by js/users.js (uses GET /api/users). Click a user to chat one to one. -->
       <ul id="user-list" class="user-list">
         <li class="user-item">Loading...</li>
       </ul>
@@ -39,7 +50,7 @@
     <!-- MAIN CHAT AREA -->
     <main class="chat-main">
       <header class="chat-header">
-        <h1>🌊 General</h1>
+        <h1 id="chat-title">🌊 General</h1>
         <span id="status" class="status">Loading...</span>
       </header>
 
@@ -48,7 +59,7 @@
 
       <!-- Sending uses POST /api/messages -->
       <form id="message-form" class="message-form">
-        <input type="text" id="message-input" placeholder="Blow a bubble... type a message" maxlength="500" autocomplete="off" required>
+        <input type="text" id="message-input" placeholder="Blow a bubble... type a message" maxlength="500" autocomplete="off" required disabled>
         <button type="submit" class="btn btn-primary">Send</button>
       </form>
     </main>

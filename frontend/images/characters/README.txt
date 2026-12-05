@@ -18,6 +18,8 @@ Where each file is used (see the "scene" block in the HTML files):
                           4.png  runs along the sand
                           2.png  stands on top of the signup card
 
+  admin.html              5.png  stands on the sand, right
+
   chat.html               1.png  stands on the Log out button (sidebar)
                           8.png  swims across the chat area
                           10.png floats in the chat area

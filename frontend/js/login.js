@@ -2,7 +2,9 @@
  * login.js
  * ------------------------------------------------------------
  * Sends the login form to POST /api/auth/login.
- * On success the username is saved in localStorage and chat.html opens.
+ * On success the server starts a login session and sends the cookie "sid"
+ * (httpOnly: this JavaScript cannot read it, the browser sends it by itself),
+ * then chat.html opens. Nothing is saved in localStorage.
  */
 
 const loginForm = document.getElementById("login-form");
@@ -51,8 +53,7 @@ loginForm.addEventListener("submit", async (event) => {
       throw new Error(data.error || "Login failed");
     }
 
-    // Success: remember who is logged in and open the chat
-    localStorage.setItem("username", data.username);
+    // Success: the session cookie is already set, so just open the chat
     window.location.href = "chat.html";
   } catch (err) {
     showMessage(err.message, "error");

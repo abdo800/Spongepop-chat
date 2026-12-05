@@ -1,99 +1,139 @@
 # SpongePop Chat
 
-KH4021SCN Introduction to Programming. Web component of the secure chat application.
+KH4021SCN Introduction to Programming. Secure chat web application (Milestone 3).
+
+What it does: sign up and log in (bcrypt hashes, login sessions), a group chat and one-to-one chats,
+three privilege levels (user, moderator, admin), an admin panel, and **every message encrypted** with
+a one-time key per chat session.
 
 ## Run it
 
-You need Node.js 18 or newer.
+You need Node.js 18 or newer, and PostgreSQL with pgAdmin 4.
+
+1. `npm install`
+2. Copy `.env.example` to `.env` and fill in **every** value. Make `SESSION_SECRET` and `MASTER_KEY` with
+   this command (run it twice, one result for each):
+
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+   ```
+
+3. In pgAdmin 4 create a database called `secure_chat`, open Tools -> Query Tool on it, and run these files **in this order**:
+   1. `backend/db/reset.sql` only if the database still has older tables, for example Stage 2 or an earlier version of this project (it **deletes** every table)
+   2. `backend/db/schema.sql` (creates the three tables)
+4. `npm start`. You should see `Server running at http://localhost:3000` and `Connected to PostgreSQL`.
+5. Open http://localhost:3000, sign up, then make yourself admin in pgAdmin:
+
+   ```sql
+   UPDATE users SET role = 'admin' WHERE username = 'your_username';
+   ```
+
+   (Optional demo data: `npm run seed:demo` creates `admin / Admin@1234`, `mariam / Mariam@1234` (moderator) and
+   `omar / Omar@1234` with three encrypted messages. Delete those users before you show a real deployment.)
+
+6. `npm test` runs all the tests (PostgreSQL must be running and `.env` filled in).
+
+The server stops at start-up with a clear message if a value in `.env` is missing.
+
+### Turn on HTTPS (recommended)
 
 ```bash
-npm install
-npm start
+openssl req -x509 -newkey rsa:2048 -nodes -keyout certs/key.pem -out certs/cert.pem -days 365 -subj "/CN=localhost"
 ```
 
-Open http://localhost:3000 in your browser.
+Restart the server. When both files exist it starts on https://localhost:3000 and the session cookie is only sent
+over HTTPS. The browser warns that the certificate is self-signed: click Advanced, then Proceed to localhost.
+Never commit `key.pem` (it is in `.gitignore`).
 
-- `/` (index.html): login page
-- `/signup.html`: signup page with password strength meter
-- `/chat.html`: chat page (already works with the dummy data)
+## Pages
+
+- `/` (index.html): login
+- `/signup.html`: signup with password strength meter
+- `/chat.html`: group chat (General) and direct messages; role badge; Delete buttons for moderators and admins; Admin panel link for admins
+- `/admin.html`: admin panel (list users, change roles)
+
+## API
+
+All chat endpoints need a login (cookie `sid`): **401** if not logged in, **403** without the permission.
+The sender is always the logged-in user (from the session), never a field in the request.
+
+| Method | URL | Permission | Success | Errors |
+|---|---|---|---|---|
+| POST | `/api/auth/password-strength` | none | 200 `{ score, strength, feedback }` | 400 |
+| POST | `/api/auth/signup` | none | 201 `{ user }` | 400 invalid or weak, 409 name taken |
+| POST | `/api/auth/login` | none | 200 `{ id, username, role }` | 400, 401 (one generic message) |
+| POST | `/api/auth/logout` | login | 200 (chat session ends) | 401 |
+| GET | `/api/auth/me` | login | 200 `{ id, username, role, permissions }` | 401 |
+| GET | `/api/messages?after=0&limit=50` | `read_messages` | 200 `{ count, messages }` | 400 bad after/limit |
+| POST | `/api/messages` `{ text }` | `send_message` | 201 `{ message }` | 400 |
+| DELETE | `/api/messages/:id` | `delete_any_message` | 200 `{ deleted }` | 400, 404 |
+| GET | `/api/direct?with=omar&after=0&limit=50` | `read_messages` | 200 `{ count, messages }` | 400, 404 unknown user |
+| POST | `/api/direct` `{ recipient, text }` | `send_message` | 201 `{ message }` | 400, 404 |
+| GET | `/api/users` | login | 200 `{ count, users }` (username and role only) | 401 |
+| GET | `/api/admin/users` | `manage_users` | 200 `{ count, users }` | 403 |
+| PATCH | `/api/admin/users/:id/role` `{ role }` | `manage_users` | 200 `{ user }` | 400 unknown role / own role, 404 |
+
+`after=0` returns the last `limit` messages (first page load); `after=<id>` returns only newer ones (the 3-second polling).
+A message that no longer decrypts is returned with `tampered: true` and no text, and the page shows a warning.
+
+### RBAC (the table is in `backend/utils/permissions.js`)
+
+| Permission | user | moderator | admin |
+|---|---|---|---|
+| read_messages | yes | yes | yes |
+| send_message | yes | yes | yes |
+| delete_any_message | no | yes | yes |
+| manage_users | no | no | yes |
+
+The user's **role** is read from the database on **every request** and its permissions are looked up in `utils/permissions.js`, so a role change applies at once and nothing the browser sends is trusted.
+
+## How a message is encrypted
+
+1. The first time a user sends a message after login, `utils/chatSession.js` creates a random 32-byte **session key**
+   (`generateSessionKey`), wraps it with `MASTER_KEY` (`wrapKey`) and stores only the wrapped key in `chat_sessions`.
+2. Each message is encrypted with AES-256-GCM (`encryptText`) and saved as `iv:tag:ciphertext`.
+3. Reading unwraps each message's session key and decrypts it. If the stored text was changed, AES-GCM detects it.
+4. Logout ends the chat session; the next login gets a new key.
+
+If you lose `MASTER_KEY`, old messages can never be decrypted.
 
 ## Folder structure
 
 ```
 secure-chat-starter/
 ├── package.json
-├── .env.example              <- copy to .env when you connect the database
+├── .env.example               <- copy to .env and fill in every value
+├── certs/                     <- key.pem and cert.pem for HTTPS (not committed)
 ├── backend/
-│   ├── server.js             <- Express app, serves frontend + API
-│   ├── routes/
-│   │   ├── messages.js       <- GIVEN: GET and POST /api/messages
-│   │   └── auth.js           <- TODO: signup, login, password-strength
-│   ├── utils/
-│   │   └── passwordStrength.js  <- TODO: backend strength checker
-│   ├── data/
-│   │   └── dummyData.js      <- fake users and messages (Stage 2)
-│   └── db/
-│       └── db.js             <- step-by-step PostgreSQL connection guide
-└── frontend/
-    ├── index.html            <- login page
-    ├── signup.html           <- signup page + strength meter
-    ├── chat.html             <- chat UI
-    ├── css/style.css         <- base styles, some TODOs
-    └── js/
-        ├── chat.js           <- GIVEN: uses the two message endpoints
-        ├── login.js          <- TODO
-        └── signup.js         <- TODO: live strength meter + submit
+│   ├── server.js              <- .env check, sessions, HTTPS, routes, error handler
+│   ├── db/  db.js  schema.sql  reset.sql  seed.js (demo users)
+│   ├── models/                <- ALL the SQL (users, chat sessions, messages: group and direct)
+│   ├── middleware/auth.js     <- requireLogin, hasPermission, requirePermission
+│   ├── routes/                <- auth, messages, direct, users, admin
+│   └── utils/                 <- crypto, permissions, chatSession, passwordStrength, paging, errors
+├── frontend/                  <- index, signup, chat and admin pages, css, js
+└── tests/                     <- crypto, passwordStrength, auth, rbac, admin, messages, direct, users
 ```
 
-## What is given
+## Security rules used
 
-The two REST API endpoints are fully implemented:
+- SQL injection: parameterized queries (`$1, $2`) only, and only in `models/`.
+- Passwords: bcrypt hashes (cost 12), never stored, logged or returned. One generic login error.
+- Sessions: new session id at login, cookie `httpOnly`, `sameSite=strict`, `secure` over HTTPS, 1 hour.
+- Every permission is checked by the backend; hiding a button is not security. Fail closed.
+- XSS: user content is shown with `textContent`, never `innerHTML`.
+- Secrets (`MASTER_KEY`, `SESSION_SECRET`, database password, `key.pem`) stay out of GitHub.
+- Short generic error messages to the client; details only in the server log.
 
-| Method | URL | Body | Success | Errors |
-|---|---|---|---|---|
-| GET | `/api/messages` | none (optional `?limit=20`) | 200 `{ count, messages }` | 400 bad limit |
-| POST | `/api/messages` | `{ "sender": "omar", "text": "Hi" }` | 201 `{ message }` | 400 invalid input, 404 unknown sender |
+## Design notes for your report
 
-Try them without the browser:
-
-```bash
-curl http://localhost:3000/api/messages
-curl -X POST http://localhost:3000/api/messages -H "Content-Type: application/json" -d '{"sender":"omar","text":"Hello"}'
-```
-
-## What you must do
-
-Search the project for `TODO` to find every task.
-
-1. **Frontend**: complete the login, signup and chat pages (HTML/CSS), and make them your own design.
-2. **Password strength checker (frontend)**: live meter in `frontend/js/signup.js`.
-3. **Password strength validation (backend)**: `backend/utils/passwordStrength.js` and the endpoint in `backend/routes/auth.js`.
-4. **Signup and login**: endpoints in `backend/routes/auth.js` and the matching frontend code.
-5. **Tests**: unit tests for your password strength checker and your endpoints (needed for your report's unit test table).
-6. **Database (Stage 3)**: submit your schema. When you are ready to connect PostgreSQL, follow the steps in `backend/db/db.js`.
-
-## Security rules used in this starter
-
-- Validate every input on the **backend**, even if the frontend already checked it.
-- Use `textContent`, never `innerHTML`, for user content (prevents XSS).
-- Use parameterized queries (`$1, $2`) for SQL (prevents SQL injection).
-- Keep passwords and secrets in `.env`, never in code or on GitHub.
-- Send generic error messages to the client; log details on the server.
-
-## Database (PostgreSQL)
-
-The app now stores users and messages in PostgreSQL instead of dummy data.
-
-1. In pgAdmin 4 create a database called `secure_chat`.
-2. Open Tools -> Query Tool on it and run `database/schema.sql`.
-3. Copy `.env.example` to `.env` and put your PostgreSQL password in `DB_PASSWORD`.
-4. `npm install`
-5. `npm run seed` adds the demo users (admin, mariam, omar) and 3 messages.
-6. `npm start` should print `Connected to PostgreSQL at ...`
-
-Demo logins: `admin / Admin@1234`, `mariam / Mariam@1234`, `omar / Omar@1234`.
-
-Passwords are stored as bcrypt hashes (package `bcryptjs`). Run `npm test` to run the unit tests (the database must be running).
+- **Database design**: three tables. `users` holds the role (limited to user, moderator, admin by a CHECK), `chat_sessions` holds the wrapped one-time keys, and `messages` holds both chats: `recipient_id` empty means the group chat, filled means a private message. Every group query filters on `recipient_id IS NULL`, and delete only matches group messages, so private messages never leak into the group chat and moderators cannot delete them.
+- **Permissions in code**: what each role may do is a small fixed table in `utils/permissions.js`. The role itself is still read from the database on every request. Trade-off: changing a permission needs a code change and a restart.
+- **Hard delete**: a deleted message is removed for good. A soft delete would keep an audit trail but also the encrypted text.
+- **Permissions from the database on every request**: a role change (or a deleted account) applies immediately; a session never carries stale rights.
+- **Own role is protected**: an admin cannot change their own role, so the last admin cannot lock everyone out.
+- **Passwords with `bcryptjs`**: same bcrypt algorithm and hash format as the `bcrypt` package, but pure JavaScript, so there is nothing to compile.
+- **Sessions are kept in memory** (express-session default): everybody is logged out when the server restarts. A real deployment would use a database session store.
 
 ## Characters
 
